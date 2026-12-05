@@ -17,7 +17,7 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=9').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=10').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
@@ -282,19 +282,23 @@
       h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Winners' },
         h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' } }, h('h3', null, 'Winners'),
           h('span', { class: 'hgroup' },
-            h('button', { class: 'hbtn primary', type: 'button', onclick: exportAwards }, 'Export awards (PDF)'),
+            h('button', { class: 'hbtn primary', type: 'button', onclick: function () { exportAwards(true); } }, 'Export full deck (PDF)'),
+            h('button', { class: 'hbtn', type: 'button', onclick: function () { exportAwards(false); } }, 'Awards only (PDF)'),
             h('button', { class: 'hbtn', type: 'button', onclick: function () { wpanel = false; editing = null; render(); } }, 'Close'))),
-        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Winners are worked out automatically from the scores. Change them here and the award slides, recap, podium and Scores tab all follow. “Back to automatic” undoes a change. Export opens your print dialog: choose “Save as PDF”.'),
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Winners are worked out automatically from the scores. Change them here and the award slides, recap, podium and Scores tab all follow. “Back to automatic” undoes a change. Exports open your print dialog: choose “Save as PDF”. The full deck has every slide, including the answer reveals.'),
         h('div', { class: 'qlist' }, rows)));
   }
-  function exportAwards() {
+  function exportAwards(all) { // all = true: the whole deck (intro, every answer reveal, awards); otherwise awards only
     var root = document.getElementById('printroot');
     if (root) root.remove();
     root = h('div', { id: 'printroot' });
     var savedStep = pStep, pages = [];
-    D.key.rounds.forEach(function (r, ri) { if (r.award) pages.push(awardSlide({ t: 'award', ri: ri, r: r })); });
-    pages.push(recap());
-    pStep = podiumSteps().length; pages.push(podium()); pStep = savedStep;
+    slides.forEach(function (s) {
+      if (s.t === 'intro' || s.t === 'reveal') { if (all === true) pages.push(s.t === 'intro' ? intro() : reveal(s)); }
+      else if (s.t === 'award') pages.push(awardSlide(s));
+      else if (s.t === 'recap') pages.push(recap());
+      else if (s.t === 'podium') { pStep = podiumSteps().length; pages.push(podium()); pStep = savedStep; }
+    });
     pages.forEach(function (pg) { root.appendChild(h('div', { class: 'printpage' }, pg)); });
     document.body.appendChild(root);
     var st = h('style', { id: 'pagesize' }); st.textContent = '@page{size:1280px 720px;margin:0}'; document.head.appendChild(st);
