@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var h = UI.h, stage = document.getElementById('stage');
-  var D = null, slides = [], si = 0, pStep = 0, panel = false, wpanel = false, lpanel = false, editing = null, pass = '', busy = {};
+  var D = null, slides = [], si = 0, pStep = 0, panel = false, wpanel = false, lpanel = false, apanel = false, aitem = null, editing = null, pass = '', busy = {};
   var audio = null;
 
   // ---------- stage scaling ----------
@@ -17,14 +17,17 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=14').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=15').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
       }).catch(function () { return r; });
     });
   }
+  function slideKey(sl) { return sl ? sl.t + ':' + (sl.q ? sl.q.id : sl.r ? sl.r.id : sl.n == null ? '' : sl.n) : ''; }
+  function funnyAnswers() { return D.answers.filter(function (a) { return a.f && D.itemById[a.i]; }).sort(function (a, b) { return D.items.indexOf(D.itemById[a.i]) - D.items.indexOf(D.itemById[b.i]) || a.p.localeCompare(b.p); }); }
   function apply(data) {
+    var keep = slideKey(slides[si]);
     D = data;
     D.itemById = {}; D.items.forEach(function (it) { D.itemById[it.id] = it; });
     D.byItem = {}; D.answers.forEach(function (a) { (D.byItem[a.i] = D.byItem[a.i] || []).push(a); });
@@ -33,7 +36,10 @@
       r.questions.forEach(function (q, i) { slides.push({ t: 'reveal', ri: ri, r: r, q: q, i: i }); });
       if (r.award) slides.push({ t: 'award', ri: ri, r: r });
     });
+    var fun = funnyAnswers();
+    for (var fi = 0, fn = 0; fi < fun.length; fi += 4, fn++) slides.push({ t: 'funny', n: fn, list: fun.slice(fi, fi + 4), total: fun.length });
     slides.push({ t: 'recap' }, { t: 'podium' });
+    if (keep) { for (var k = 0; k < slides.length; k++) if (slideKey(slides[k]) === keep) { si = k; break; } }
     if (si >= slides.length) si = slides.length - 1;
   }
 
@@ -71,6 +77,7 @@
     return h('div', { class: 'hfoot' },
       h('span', { class: 'hgroup' },
         h('button', { class: 'hbtn q', type: 'button', onclick: function () { panel = true; render(); } }, 'Review', q ? h('span', { class: 'badge' }, q) : null),
+        h('button', { class: 'hbtn', type: 'button', title: 'Give custom credit or mark funny answers (A)', onclick: function () { aitem = null; apanel = true; render(); } }, 'Answers'),
         h('button', { class: 'hbtn', type: 'button', title: 'Host-only view of every player\'s scores (L)', onclick: function () { lpanel = true; render(); } }, 'Leaderboard'),
         h('button', { class: 'hbtn', type: 'button', title: 'Change who wins an award (W)', onclick: function () { wpanel = true; render(); } }, 'Winners'),
         h('button', { class: 'hbtn', type: 'button', title: 'Reload scores from the sheet', onclick: refresh }, 'Refresh'),
@@ -85,8 +92,9 @@
     if (s.t === 'podium') { var st = podiumSteps(); return pStep < st.length ? 'Reveal ' + ordinal(st[pStep]) : 'Done'; }
     if (s.t === 'intro') return 'Start';
     if (s.t === 'award') return 'Next round';
+    if (s.t === 'funny') return slides[si + 1] && slides[si + 1].t === 'funny' ? 'More favourites' : 'Category recap';
     var n = slides[si + 1];
-    return n && n.t === 'award' ? 'Round winner' : n && n.t === 'recap' ? 'Category recap' : n && n.t === 'podium' ? 'Overall awards' : 'Next question';
+    return n && n.t === 'funny' ? 'Funny answers' : n && n.t === 'award' ? 'Round winner' : n && n.t === 'recap' ? 'Category recap' : n && n.t === 'podium' ? 'Overall awards' : 'Next question';
   }
   function ordinal(n) { return n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'; }
 
@@ -180,6 +188,27 @@
   }
   function roundMax(ri) { return D.items.filter(function (x) { return x.round === ri; }).reduce(function (a, x) { return a + x.points; }, 0); }
 
+  function itemContext(it) {
+    var q = null;
+    D.key.rounds.forEach(function (r) { r.questions.forEach(function (x) { if (x.id === it.qid) q = x; }); });
+    var rd = D.key.rounds[it.round], txt = q.type === 'emoji' ? q.emoji : q.type === 'tune' ? 'Name that tune' : q.prompt.replace(/\*/g, '');
+    return { q: q, rd: rd, short: rd.name + ' · ' + (q.type === 'tune' ? 'Clip ' : 'Q') + (rd.questions.indexOf(q) + 1), text: txt };
+  }
+  function funnySlide(s) {
+    var cards = s.list.map(function (a) {
+      var c = itemContext(D.itemById[a.i]);
+      return h('div', { class: 'fcard', style: { '--rc': c.rd.color } },
+        h('span', { class: 'fq' }, c.short + ' · ' + (c.text.length > 70 ? c.text.slice(0, 68) + '…' : c.text)),
+        h('span', { class: 'fa' }, '“' + a.a + '”'),
+        h('span', { class: 'fp' }, '— ' + a.p));
+    });
+    return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
+      h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } },
+        h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'The host’s favourites' + (s.total > 4 ? ' · ' + (s.n + 1) + ' of ' + Math.ceil(s.total / 4) : '')),
+        h('h1', null, 'Answers that made me laugh 😂')),
+      h('div', { class: 'fgrid' }, cards), footer()))));
+  }
+
   function recap() {
     var cells = D.key.rounds.filter(function (r) { return r.award; }).map(function (r) {
       var c = D.categories.filter(function (x) { return x.roundId === r.id; })[0];
@@ -212,7 +241,7 @@
     return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi', style: { gap: '20px' } },
       h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } }, h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'And the overall winners are'), h('h1', null, 'The Christmas Trivia Awards')),
       none ? h('div', { class: 'centered' }, h('div', { class: 'award-win', style: { opacity: .7 } }, 'No scores yet')) : h('div', { class: 'podium' }, [col(2), col(1), col(3)]),
-      footer(h('span', { style: { opacity: .8 } }, 'Overall prizes: ' + D.overall.map(function (o) { return o.points; }).join(' · ') + ' points'))))));
+      footer()))));
   }
 
   // ---------- review queue (grouped by question) ----------
@@ -297,6 +326,59 @@
         h('div', { class: 'exp', style: { font: '400 13px/1.4 var(--jost)' } }, legend)));
   }
 
+  // ---------- answers panel: custom credit and funny marks (saved in the 'Host picks' tab only) ----------
+  function sc(n) { return n === 0.25 ? '¼' : n === 0.75 ? '¾' : UI.half(n); }
+  function curItem() {
+    if (aitem && D.itemById[aitem]) return D.itemById[aitem];
+    var s = slides[si], first = null;
+    if (s && s.t === 'reveal') D.items.forEach(function (x) { if (!first && x.qid === s.q.id) first = x; });
+    return first || D.items[0];
+  }
+  function pick(player, id, patch) {
+    var k = 'p\u0000' + player + '\u0000' + id; if (busy[k]) return;
+    busy[k] = 1; render();
+    var body = { action: 'pick', passcode: pass, player: player, id: id };
+    Object.keys(patch).forEach(function (x) { body[x] = patch[x]; });
+    UI.api(body).then(function (r) {
+      delete busy[k];
+      if (r.ok) apply(r); else alert('The sheet refused that (' + (r.error || 'unknown') + '). Make sure the newest Code.gs is deployed as a New version.');
+      render();
+    }).catch(function () { delete busy[k]; alert('Could not reach the sheet to save that.'); render(); });
+  }
+  function answersPanel() {
+    var it = curItem(), idx = D.items.indexOf(it), ctx = itemContext(it);
+    var rows = (D.byItem[it.id] || []).slice().sort(function (a, b) { return a.p.localeCompare(b.p); }).map(function (a) {
+      var b = !!busy['p\u0000' + a.p + '\u0000' + a.i], vals = [0, it.points / 2, it.points];
+      var btns = vals.map(function (v) {
+        return h('button', { class: 'hbtn' + (a.c === v ? ' primary' : ''), type: 'button', disabled: b, 'aria-pressed': a.c === v ? 'true' : 'false', onclick: function () { pick(a.p, a.i, { credit: v }); } }, sc(v));
+      });
+      var custom = h('input', { class: 'cin', type: 'number', min: '0', max: String(it.points), step: '0.25', placeholder: '…', 'aria-label': 'Custom credit' });
+      custom.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter' && custom.value !== '') pick(a.p, a.i, { credit: Number(custom.value) }); });
+      var status = a.c !== undefined ? 'Host credit ' + sc(a.c) : a.st === 'reviewed' ? 'Reviewed ' + sc(a.s) : a.st === 'review' ? 'Needs review' : a.st === 'fuzzy' ? 'Close match ' + sc(a.s) : 'Auto ' + sc(a.s);
+      return h('div', { class: 'arow' + (a.f ? ' fun' : '') },
+        h('div', { class: 'rw' }, h('b', null, a.p), h('em', null, status)),
+        h('div', { class: 'ra' }, a.a ? '“' + a.a + '”' : '(blank)'),
+        h('div', { class: 'acts' }, btns, custom,
+          a.c !== undefined ? h('button', { class: 'hbtn', type: 'button', disabled: b, title: 'Go back to the automatic score', onclick: function () { pick(a.p, a.i, { credit: null }); } }, 'Auto') : null,
+          h('button', { class: 'hbtn' + (a.f ? ' primary' : ''), type: 'button', disabled: b, 'aria-pressed': a.f ? 'true' : 'false', title: 'Show this on the funny-answers slide', onclick: function () { pick(a.p, a.i, { funny: !a.f }); } }, '😂')));
+    });
+    var sel = h('select', { class: 'asel', 'aria-label': 'Question' }, D.items.map(function (x) {
+      var c = itemContext(x);
+      return h('option', { value: x.id, selected: x.id === it.id }, c.short + (x.kind === 'main' && !c.q.parts && c.q.type !== 'tune' ? '' : ' · ' + x.label) + ' · ' + (c.text.length > 50 ? c.text.slice(0, 48) + '…' : c.text));
+    }));
+    sel.addEventListener('change', function () { aitem = sel.value; render(); });
+    sel.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
+    return h('div', { class: 'overlay', onclick: function (ev) { if (ev.target.classList.contains('overlay')) { apanel = false; render(); } } },
+      h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Answers' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' } }, h('h3', null, 'Answers · credit & laughs'),
+          h('button', { class: 'hbtn', type: 'button', onclick: function () { apanel = false; render(); } }, 'Close')),
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Expected: ' + it.shown + ' · worth ' + sc(it.points) + '. Pick any score for an answer, or press 😂 to put it on the funny-answers slide. These are saved in the “Host picks” tab. The Answers tab is never changed, and “Auto” goes back to the automatic score.'),
+        h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } },
+          h('button', { class: 'hbtn', type: 'button', disabled: idx <= 0, onclick: function () { aitem = D.items[idx - 1].id; render(); } }, '‹'), sel,
+          h('button', { class: 'hbtn', type: 'button', disabled: idx >= D.items.length - 1, onclick: function () { aitem = D.items[idx + 1].id; render(); } }, '›')),
+        h('div', { class: 'qlist' }, rows.length ? rows : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'No answers to this one yet.'))));
+  }
+
   // ---------- winners panel: override who wins, export award slides ----------
   function awardList() {
     var list = [];
@@ -354,6 +436,7 @@
     slides.forEach(function (s) {
       if (s.t === 'intro' || s.t === 'reveal') { if (all === true) pages.push(s.t === 'intro' ? intro() : reveal(s)); }
       else if (s.t === 'award') pages.push(awardSlide(s));
+      else if (s.t === 'funny') pages.push(funnySlide(s));
       else if (s.t === 'recap') pages.push(recap());
       else if (s.t === 'podium') { pStep = podiumSteps().length; pages.push(podium()); pStep = savedStep; }
     });
@@ -399,20 +482,22 @@
     stopAudio();
     stage.textContent = '';
     var s = slides[si];
-    stage.appendChild(s.t === 'intro' ? intro() : s.t === 'reveal' ? reveal(s) : s.t === 'award' ? awardSlide(s) : s.t === 'recap' ? recap() : podium());
+    stage.appendChild(s.t === 'intro' ? intro() : s.t === 'reveal' ? reveal(s) : s.t === 'award' ? awardSlide(s) : s.t === 'funny' ? funnySlide(s) : s.t === 'recap' ? recap() : podium());
     if (panel) stage.appendChild(reviewPanel());
     if (wpanel) stage.appendChild(winnersPanel());
     if (lpanel) stage.appendChild(leaderboardPanel());
+    if (apanel) stage.appendChild(answersPanel());
   }
   document.addEventListener('keydown', function (e) {
     if (!D || e.target.tagName === 'INPUT') return;
-    if (e.key === 'Escape' && (panel || wpanel || lpanel)) { panel = false; wpanel = false; lpanel = false; editing = null; render(); }
-    else if (panel || wpanel || lpanel) return;
+    if (e.key === 'Escape' && (panel || wpanel || lpanel || apanel)) { panel = false; wpanel = false; lpanel = false; apanel = false; editing = null; render(); }
+    else if (panel || wpanel || lpanel || apanel) return;
     else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     else if (e.key === 'r') { panel = true; render(); }
     else if (e.key === 'w') { wpanel = true; render(); }
     else if (e.key === 'l') { lpanel = true; render(); }
+    else if (e.key === 'a') { aitem = null; apanel = true; render(); }
   });
 
   // ---------- boot ----------

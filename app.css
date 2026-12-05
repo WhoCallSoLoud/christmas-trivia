@@ -267,3 +267,24 @@ body.host{height:100vh;height:-webkit-fill-available;min-height:-webkit-fill-ava
 .linkbtn{align-self:center;background:none;border:0;padding:6px 4px;font:500 13px var(--jost);letter-spacing:.08em;text-transform:uppercase;color:var(--plum);text-decoration:underline;cursor:pointer}
 .printlink{height:42px;font-size:13px;padding:0 14px}
 @media (min-width:900px){.mobonly{display:none}}
+
+/* answers panel + funny slide */
+.arow{border:2px solid var(--plum);border-radius:6px;background:var(--field);display:grid;grid-template-columns:200px 1fr auto;gap:12px;align-items:center;padding:8px 12px;flex-shrink:0}
+.arow.fun{border-color:var(--red);box-shadow:inset 4px 0 0 var(--red)}
+.arow .rw b{font:600 15px var(--jost);letter-spacing:.04em}
+.arow .rw em{display:block;font:500 11px var(--jost);color:var(--red);letter-spacing:.12em;text-transform:uppercase;font-style:normal}
+.arow .ra{font:400 18px/1.25 var(--serif);overflow-wrap:anywhere}
+.arow .acts{display:flex;gap:6px;align-items:center}
+.arow .hbtn{height:34px;padding:0 12px;font-size:13px}
+.cin{width:62px;height:34px;border:2px solid var(--plum);border-radius:17px;background:var(--cream);font:500 13px var(--jost);text-align:center;color:var(--plum)}
+.asel{flex:1;height:40px;border:2px solid var(--plum);border-radius:20px;background:var(--field);font:500 14px var(--jost);color:var(--plum);padding:0 14px;min-width:0}
+.fgrid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:center;min-height:0}
+.fcard{background:var(--cream);color:var(--plum);border-radius:8px;border-left:10px solid var(--rc);padding:14px 20px;display:flex;flex-direction:column;gap:6px;justify-content:center;min-height:0}
+.fcard .fq{font:600 12px/1.3 var(--jost);letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+.fcard .fa{font:400 26px/1.2 var(--serif);overflow-wrap:anywhere}
+.fcard .fp{font:600 15px var(--jost);letter-spacing:.1em;text-transform:uppercase;color:var(--red)}
+
+.hfoot{gap:10px}
+.hfoot .hbtn{padding:0 16px;font-size:13px;white-space:nowrap}
+.hfoot .hgroup{gap:8px;white-space:nowrap}
+.hfoot .hgroup>span{white-space:nowrap}
