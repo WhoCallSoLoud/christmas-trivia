@@ -147,7 +147,7 @@
         return h('div', null,
           h('div', { class: 'acard' },
             h('span', { class: 'k' }, (it.kind === 'bonus' ? 'Bonus' : q.type === 'tune' || q.parts ? it.label : 'The answer') + pts),
-            h('span', { class: 'v' + (it.shown.length > 20 ? ' sm' : '') }, it.shown),
+            h('span', { class: 'v' + (it.shown.length > 20 ? ' sm' : ''), style: it.shown.length > 60 ? { font: '600 20px/1.3 var(--jost)', textTransform: 'none' } : null }, it.shown),
             h('span', { class: 's' }, full.length + ' of ' + rows.length + ' got it' + (part.length ? ', ' + part.length + ' for half' : '') + '.')),
           h('div', { class: 'bcard' }, h('span', { class: 'k' }, it.kind === 'bonus' ? 'Got the bonus' : 'Accepted'),
             h('span', { class: 'names' + (full.length ? '' : ' none') }, full.length ? names(full) : 'Nobody this time'),

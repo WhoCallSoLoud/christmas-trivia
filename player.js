@@ -30,7 +30,7 @@
   // ---------- helpers ----------
   function itemIds(q) {
     var ids = [];
-    if (q.type === 'tune') ids.push(q.id + '.title', q.id + '.artist');
+    if (q.type === 'tune') ids.push(q.id + '.title', q.id + '.artist', q.id + '.composer');
     else if (q.parts) q.parts.forEach(function (p, i) { ids.push(q.id + '.' + (i + 1)); });
     else ids.push(q.id);
     return ids;
@@ -229,8 +229,9 @@
       kids.push(h('h2', { class: 'tunehead' }, q.prompt));
       kids.push(tunePlayer(q));
       kids.push(h('div', { class: 'tunefields' },
-        h('label', { class: 'lab' }, h('span', null, 'Song title ', h('small', null, '(½ point)')), textInput(q.id + '.title', { cap: 'words' })),
-        h('label', { class: 'lab' }, h('span', null, 'Artist or composer ', h('small', null, '(½ point)')), textInput(q.id + '.artist', { cap: 'words' }))));
+        h('label', { class: 'lab' }, h('span', null, 'Song title ', h('small', null, '(1 point)')), textInput(q.id + '.title', { cap: 'words' })),
+        h('label', { class: 'lab' }, h('span', null, 'Artist ', h('small', null, '(½ point)')), textInput(q.id + '.artist', { cap: 'words' })),
+        h('label', { class: 'lab' }, h('span', null, 'Composer ', h('small', null, '(½ point)')), textInput(q.id + '.composer', { cap: 'words' }))));
     } else {
       stopAudio();
       if (q.type === 'emoji') {
