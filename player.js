@@ -63,6 +63,7 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(flush, now ? 120 : 700);
   }
+  var rejoined = false;
   function flush() {
     clearTimeout(saveTimer);
     var keys = Object.keys(S.dirty);
@@ -76,7 +77,11 @@
         S.save = Object.keys(S.dirty).length ? 'saving' : 'saved';
         if (Object.keys(S.dirty).length) flush();
       } else if (r.error === 'locked') { S.cfg.locked = true; S.save = 'idle'; render(); return; }
-      else { S.save = 'offline'; saveTimer = setTimeout(flush, 5000); }
+      else if (r.error === 'not_signed_in' && !rejoined) { // sheet was cleared: sign this device back in, then retry
+        rejoined = true;
+        UI.api({ action: 'join', name: S.name, token: S.token }).then(function (j) { if (j.ok) { rejoined = false; flush(); } else { S.save = 'offline'; paintSave(); } });
+        return;
+      } else { S.save = 'offline'; saveTimer = setTimeout(flush, 5000); }
       paintSave();
     }).catch(function () { flushing = false; S.save = 'offline'; paintSave(); saveTimer = setTimeout(flush, 5000); });
   }
@@ -317,7 +322,7 @@
   }
 
   // ---------- boot ----------
-  Promise.all([fetch('questions.public.json?v=5').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
+  Promise.all([fetch('questions.public.json?v=3').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
     S.data = res[0];
     S.data.rounds.forEach(function (r, ri) { r.questions.forEach(function (q, i) { S.steps.push({ r: r, ri: ri, q: q, n: i + 1, of: r.questions.length }); }); });
     if (res[1].ok) { S.cfg = res[1]; S.skew = new Date(res[1].serverTime).getTime() - Date.now(); }
