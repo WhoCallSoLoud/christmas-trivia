@@ -183,10 +183,10 @@
         h('span', { class: 'wn' }, c && c.winners.length ? c.winners.join(' & ') : 'No winner'),
         h('span', { class: 'pt' }, c && c.winners.length ? '+' + c.points + ' points' + (c.winners.length > 1 ? ' each' : '') : ' '));
     });
-    cells.push(h('div', { class: 'cdash' }, h('b', null, '+' + D.key.categoryPoints), h('span', { style: { font: '400 18px/1.35 var(--serif)' } }, 'points for each category winner')));
     return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
       h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } }, h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'One winner per round'), h('h1', null, 'Category Awards')),
-      h('div', { class: 'cgrid' }, cells), footer()))));
+      h('div', { class: 'cgrid' }, cells),
+      h('div', { class: 'award-pts', style: { textAlign: 'center' } }, '+' + D.key.categoryPoints + ' points for each category winner'), footer()))));
   }
 
   function podiumSteps() { return [3, 2, 1].filter(function (p) { return D.overall[p - 1].winners.length; }); }

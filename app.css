@@ -163,7 +163,7 @@ body.host{background:#1b0610;overflow:hidden;height:100vh}
 .award-name{font:600 76px/1 var(--jost);text-transform:uppercase;color:#F0D58C}
 .award-win{font:400 56px/1.15 var(--serif)}
 .award-pts{font:600 20px/1 var(--jost);letter-spacing:.14em;text-transform:uppercase;color:var(--ochre)}
-.cgrid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-content:center}
+.cgrid{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;align-content:center;min-height:0}
 .ccard{border:2px solid var(--cream);border-radius:6px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .ccard .an{font:600 26px/1.05 var(--jost);text-transform:uppercase;color:#F0D58C}
 .ccard .wn{font:400 24px/1.1 var(--serif);overflow-wrap:anywhere}

@@ -251,10 +251,11 @@
           kids.push(group);
         } else if (q.parts) {
           kids.push(h('div', { class: 'parts' }, q.parts.map(function (p, i) {
-            return h('label', { class: 'lab' }, h('span', null, p.label, ' ', h('small', null, '(½ point)')), textInput(q.id + '.' + (i + 1), { cap: 'words' }));
+            return h('label', { class: 'lab' }, h('span', null, p.label, ' ', h('small', null, '(' + UI.half(p.points) + ' point' + (p.points > 1 ? 's' : '') + ')')), textInput(q.id + '.' + (i + 1), { cap: 'words' }));
           })));
         } else {
-          kids.push(h('label', { class: 'lab' }, 'Your answer', textInput(q.id, { cap: 'sentences' })));
+          if (q.hint) kids.push(h('p', { class: 'hint' }, q.hint));
+          kids.push(h('label', { class: 'lab' }, 'Your answer', textInput(q.id, { cap: q.hint ? 'words' : 'sentences' })));
         }
       }
       if (q.bonus) {
@@ -316,7 +317,7 @@
   }
 
   // ---------- boot ----------
-  Promise.all([fetch('questions.public.json?v=3').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
+  Promise.all([fetch('questions.public.json?v=4').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
     S.data = res[0];
     S.data.rounds.forEach(function (r, ri) { r.questions.forEach(function (q, i) { S.steps.push({ r: r, ri: ri, q: q, n: i + 1, of: r.questions.length }); }); });
     if (res[1].ok) { S.cfg = res[1]; S.skew = new Date(res[1].serverTime).getTime() - Date.now(); }
