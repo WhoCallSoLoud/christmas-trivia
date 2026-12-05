@@ -263,3 +263,7 @@ button,input,select,textarea{-webkit-appearance:none;appearance:none;border-radi
 button{background:none;border:0;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .stage{-webkit-transform-origin:center center;will-change:transform;-webkit-font-smoothing:antialiased}
 body.host{height:100vh;height:-webkit-fill-available;min-height:-webkit-fill-available}
+
+.linkbtn{align-self:center;background:none;border:0;padding:6px 4px;font:500 13px var(--jost);letter-spacing:.08em;text-transform:uppercase;color:var(--plum);text-decoration:underline;cursor:pointer}
+.printlink{height:42px;font-size:13px;padding:0 14px}
+@media (min-width:900px){.mobonly{display:none}}

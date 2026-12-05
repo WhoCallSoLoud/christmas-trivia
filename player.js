@@ -118,6 +118,7 @@
         var st = roundStats(i);
         return roundRow(r, i, { click: function () { goRound(i); }, cur: i === ri, dim: i !== ri && st.done === 0, count: true });
       })),
+      h('button', { class: 'btn printlink', type: 'button', onclick: printAnswers }, 'Save my answers (PDF)'),
       h('div', { class: 'foot' }, locked() ? 'Answers are locked.' : 'Answers save as you go. Come back any time before ' + fmtDeadline() + '.'));
   }
 
@@ -272,6 +273,7 @@
       }
     }
     kids.push(h('div', { class: 'savestate', id: 'savestate', 'aria-live': 'polite' }));
+    kids.push(h('button', { class: 'linkbtn mobonly', type: 'button', onclick: printAnswers }, 'Save my answers as a PDF'));
     kids.push(h('div', { class: 'navrow' },
       h('button', { class: 'btn', type: 'button', onclick: back }, 'Back'),
       h('button', { class: 'btn primary', type: 'button', onclick: next }, isLast ? 'Finish' : q.type === 'tune' && S.steps[S.idx + 1] && S.steps[S.idx + 1].q.type === 'tune' ? 'Next clip' : 'Next question')));
@@ -361,7 +363,7 @@
   }
 
   // ---------- boot ----------
-  Promise.all([fetch('questions.public.json?v=13').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
+  Promise.all([fetch('questions.public.json?v=14').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
     S.data = res[0];
     S.data.rounds.forEach(function (r, ri) { r.questions.forEach(function (q, i) { S.steps.push({ r: r, ri: ri, q: q, n: i + 1, of: r.questions.length }); }); });
     if (res[1].ok) { S.cfg = res[1]; S.skew = new Date(res[1].serverTime).getTime() - Date.now(); }
