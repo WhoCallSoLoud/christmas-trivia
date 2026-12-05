@@ -17,7 +17,11 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return r;
+      return fetch('questions.public.json?v=7').then(function (x) { return x.json(); }).then(function (pub) {
+        var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
+        if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
+        return r;
+      }).catch(function () { return r; });
     });
   }
   function apply(data) {
