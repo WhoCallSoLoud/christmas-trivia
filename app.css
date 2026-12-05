@@ -227,3 +227,30 @@ body.host{background:#1b0610;overflow:hidden;height:100vh}
 .qitem.edit{grid-template-columns:1fr}
 .qitem.edit .acts{grid-row:auto;grid-column:1;flex-wrap:wrap}
 .qitem.edit .exp{grid-column:1}
+
+/* review groups + leaderboard */
+.rgroup{border:2px solid var(--plum);border-radius:6px;background:var(--field);overflow:hidden}
+.rghead{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:10px 14px;background:var(--plum);color:var(--cream)}
+.rghead .exp{font:400 14px/1.3 var(--serif);opacity:.85}
+.rgt{font:600 15px/1.25 var(--jost);letter-spacing:.05em;text-transform:uppercase}
+.rghead .acts{display:flex;gap:8px;flex-shrink:0}
+.rghead .hbtn{height:34px;padding:0 12px;font-size:12px;background:transparent;color:var(--cream);border-color:var(--cream)}
+.rghead .hbtn.primary{background:var(--cream);color:var(--plum)}
+.rrow{display:grid;grid-template-columns:190px 1fr auto;gap:12px;align-items:center;padding:8px 14px;border-top:1px solid #d8c9ab}
+.rrow:first-of-type{border-top:0}
+.rw b{font:600 15px var(--jost);letter-spacing:.04em}
+.rw em{display:block;font:500 11px var(--jost);color:var(--red);letter-spacing:.12em;text-transform:uppercase;font-style:normal}
+.ra{font:400 19px/1.25 var(--serif);overflow-wrap:anywhere}
+.rrow .acts{display:flex;gap:8px}
+.rrow .hbtn{height:34px;padding:0 14px;font-size:12px}
+table.lb{width:100%;border-collapse:collapse;font:500 15px var(--jost)}
+table.lb th{position:sticky;top:0;background:var(--cream);font:600 12px var(--jost);letter-spacing:.1em;text-transform:uppercase;padding:6px 8px;border-bottom:2px solid var(--plum);text-align:center}
+table.lb td{padding:6px 8px;text-align:center;border-bottom:1px solid #d8c9ab}
+table.lb .l{text-align:left}
+table.lb td.z{opacity:.35}
+table.lb td.tot{font-weight:700;font-size:17px}
+.qlist>*{flex-shrink:0}
+.rrow{background:var(--field);color:var(--plum);min-height:52px}
+.rgroup{display:block}
+.rrow{border-radius:0;grid-template-columns:260px 1fr auto;min-height:58px;padding:10px 14px}
+.rw em{white-space:nowrap}

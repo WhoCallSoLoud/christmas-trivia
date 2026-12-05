@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var h = UI.h, stage = document.getElementById('stage');
-  var D = null, slides = [], si = 0, pStep = 0, panel = false, wpanel = false, editing = null, pass = '', busy = {};
+  var D = null, slides = [], si = 0, pStep = 0, panel = false, wpanel = false, lpanel = false, editing = null, pass = '', busy = {};
   var audio = null;
 
   // ---------- stage scaling ----------
@@ -17,7 +17,7 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=10').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=11').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
@@ -71,6 +71,7 @@
     return h('div', { class: 'hfoot' },
       h('span', { class: 'hgroup' },
         h('button', { class: 'hbtn q', type: 'button', onclick: function () { panel = true; render(); } }, 'Review', q ? h('span', { class: 'badge' }, q) : null),
+        h('button', { class: 'hbtn', type: 'button', title: 'Host-only view of every player\'s scores (L)', onclick: function () { lpanel = true; render(); } }, 'Leaderboard'),
         h('button', { class: 'hbtn', type: 'button', title: 'Change who wins an award (W)', onclick: function () { wpanel = true; render(); } }, 'Winners'),
         h('button', { class: 'hbtn', type: 'button', title: 'Reload scores from the sheet', onclick: refresh }, 'Refresh'),
         extra || null),
@@ -214,31 +215,88 @@
       footer(h('span', { style: { opacity: .8 } }, 'Overall prizes: ' + D.overall.map(function (o) { return o.points; }).join(' · ') + ' points'))))));
   }
 
-  // ---------- review queue ----------
-  function reviewPanel() {
-    var list = D.queue.slice().sort(function (a, b) {
-      if (a.status !== b.status) return a.status === 'review' ? -1 : 1;
-      return D.items.indexOf(D.itemById[a.id]) - D.items.indexOf(D.itemById[b.id]);
+  // ---------- review queue (grouped by question) ----------
+  function reviewGroups() {
+    var by = {}, order = [];
+    D.queue.forEach(function (e) {
+      if (!D.itemById[e.id]) return;
+      if (!by[e.id]) { by[e.id] = []; order.push(e.id); }
+      by[e.id].push(e);
     });
-    list = list.filter(function (e) { return D.itemById[e.id]; });
-    var rows = list.map(function (e) {
-      var it = D.itemById[e.id], key = e.player + '\u0000' + e.id, b = !!busy[key];
-      var q = null; D.key.rounds.forEach(function (r) { r.questions.forEach(function (x) { if (x.id === it.qid) q = x; }); });
-      function act(dec, label, cls) { return h('button', { class: 'hbtn' + (cls ? ' ' + cls : ''), type: 'button', disabled: b, onclick: function () { decide(e, dec); } }, label); }
-      return h('div', { class: 'qitem' },
-        h('div', { class: 'who' }, e.player, h('em', null, e.status === 'fuzzy' ? 'Close match, auto-accepted' : 'Needs review')),
-        h('div', { class: 'ans' }, '“' + e.answer + '”'),
-        h('div', { class: 'exp' }, D.key.rounds[it.round].name + ' · ' + (q.type === 'tune' ? 'Clip ' : 'Q') + (D.key.rounds[it.round].questions.indexOf(q) + 1) + ' · ' + (q.type === 'emoji' ? q.emoji : q.type === 'tune' ? 'name that tune' : q.prompt.replace(/\*/g, '').slice(0, 80))),
-        h('div', { class: 'exp' }, it.label + ': expected ' + it.shown + ' · worth ' + UI.half(it.points)),
-        h('div', { class: 'acts' }, act('accept', 'Accept', 'primary'), it.kind === 'emoji' ? act('half', 'Half') : null, act('reject', 'Reject')));
+    order.sort(function (a, b) { return D.items.indexOf(D.itemById[a]) - D.items.indexOf(D.itemById[b]); });
+    return order.map(function (id) {
+      var rows = by[id].slice().sort(function (a, b) {
+        if (a.status !== b.status) return a.status === 'review' ? -1 : 1;
+        return a.player.localeCompare(b.player);
+      });
+      return { id: id, it: D.itemById[id], rows: rows };
+    });
+  }
+  function reviewPanel() {
+    var groups = reviewGroups(), total = D.queue.filter(function (e) { return D.itemById[e.id]; }).length;
+    var cards = groups.map(function (g) {
+      var it = g.it, q = null;
+      D.key.rounds.forEach(function (r) { r.questions.forEach(function (x) { if (x.id === it.qid) q = x; }); });
+      var rd = D.key.rounds[it.round], gb = !!busy['g\u0000' + g.id];
+      function bulk(dec, label, cls) { return h('button', { class: 'hbtn' + (cls ? ' ' + cls : ''), type: 'button', disabled: gb, onclick: function () { decideMany(g.id, g.rows, dec); } }, label + ' (' + g.rows.length + ')'); }
+      var title = rd.name + ' · ' + (q.type === 'tune' ? 'Clip ' : 'Q') + (rd.questions.indexOf(q) + 1) + ' · ' + (q.type === 'emoji' ? q.emoji : q.type === 'tune' ? 'name that tune' : q.prompt.replace(/\*/g, '').slice(0, 90));
+      var rows = g.rows.map(function (e) {
+        var key = e.player + '\u0000' + e.id, b = !!busy[key] || gb;
+        function act(dec, label, cls) { return h('button', { class: 'hbtn' + (cls ? ' ' + cls : ''), type: 'button', disabled: b, onclick: function () { decide(e, dec); } }, label); }
+        return h('div', { class: 'rrow' },
+          h('div', { class: 'rw' }, h('b', null, e.player), h('em', null, e.status === 'fuzzy' ? 'Close match, auto-accepted' : 'Needs review')),
+          h('div', { class: 'ra' }, '“' + e.answer + '”'),
+          h('div', { class: 'acts' }, act('accept', 'Accept', 'primary'), it.kind === 'emoji' ? act('half', 'Half') : null, act('reject', 'Reject')));
+      });
+      return h('div', { class: 'rgroup' },
+        h('div', { class: 'rghead' },
+          h('div', null, h('div', { class: 'rgt' }, title), h('div', { class: 'exp' }, it.label + ': expected ' + it.shown + ' · worth ' + UI.half(it.points))),
+          h('div', { class: 'acts' }, bulk('accept', 'Accept all', 'primary'), it.kind === 'emoji' ? bulk('half', 'Half all') : null, bulk('reject', 'Reject all'))),
+        rows);
     });
     return h('div', { class: 'overlay', onclick: function (ev) { if (ev.target.classList.contains('overlay')) { panel = false; render(); } } },
       h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Review queue' },
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('h3', null, 'Review queue · ' + list.length),
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('h3', null, 'Review queue · ' + total + ' answer' + (total === 1 ? '' : 's') + ' · ' + groups.length + ' question' + (groups.length === 1 ? '' : 's')),
           h('button', { class: 'hbtn', type: 'button', onclick: function () { panel = false; render(); } }, 'Close')),
-        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Accept gives full credit, Reject gives none. Emoji answers can also get half. You can also type a score in the Reviewed column of the sheet.'),
-        h('div', { class: 'qlist' }, rows.length ? rows : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'Nothing to review.'))));
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Grouped by question. “Accept all” and “Reject all” apply to every answer under that question. Accept gives full credit, Reject gives none. Emoji answers can also get half. You can also type a score in the Reviewed column of the sheet.'),
+        h('div', { class: 'qlist' }, cards.length ? cards : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'Nothing to review.'))));
   }
+  function decideMany(id, rows, decision) {
+    var gk = 'g\u0000' + id; busy[gk] = 1; render();
+    UI.api({ action: 'reviewMany', passcode: pass, decisions: rows.map(function (e) { return { player: e.player, id: e.id, decision: decision }; }) }).then(function (r) {
+      delete busy[gk];
+      if (r.ok) apply(r); else alert('The sheet refused that decision (' + (r.error || 'unknown') + '). Make sure the newest Code.gs is deployed as a New version.');
+      render();
+    }).catch(function () { delete busy[gk]; alert('Could not reach the sheet to save those decisions. Check your connection and try again.'); render(); });
+  }
+
+  // ---------- leaderboard (host only) ----------
+  function leaderboardPanel() {
+    var rows = D.scores.slice().sort(function (a, b) { return a.rank - b.rank || a.player.localeCompare(b.player); });
+    var rounds = D.key.rounds;
+    var head = h('tr', null, h('th', null, '#'), h('th', { class: 'l' }, 'Player'),
+      rounds.map(function (r) { return h('th', { title: r.name, style: { color: r.number == null ? null : null } }, r.number == null ? '+' : r.number); }),
+      h('th', null, 'Total'), h('th', null, 'Prizes'));
+    var body = rows.map(function (p) {
+      var prize = p.categoryPrize + p.overallPrize;
+      return h('tr', null, h('td', null, p.rank), h('td', { class: 'l' }, p.player),
+        p.rounds.map(function (v) { return h('td', { class: v ? '' : 'z' }, v ? UI.half(v) : '·'); }),
+        h('td', { class: 'tot' }, UI.half(p.total)), h('td', null, prize ? '+' + prize : ''));
+    });
+    var legend = rounds.map(function (r) { return (r.number == null ? '+' : r.number) + ' ' + r.name; }).join('  ·  ');
+    return h('div', { class: 'overlay', onclick: function (ev) { if (ev.target.classList.contains('overlay')) { lpanel = false; render(); } } },
+      h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Leaderboard' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' } }, h('h3', null, 'Leaderboard · host only'),
+          h('span', { class: 'hgroup' },
+            h('button', { class: 'hbtn', type: 'button', onclick: function () { refresh(); } }, 'Refresh'),
+            h('button', { class: 'hbtn', type: 'button', onclick: function () { lpanel = false; render(); } }, 'Close'))),
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Live scores from the sheet, including reviewed answers. Prizes are the round and overall award points, which never change the ranking. Careful: if you are sharing your screen, everyone sees this.'),
+        h('div', { class: 'qlist' }, rows.length
+          ? h('table', { class: 'lb' }, h('thead', null, head), h('tbody', null, body))
+          : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'No players yet.')),
+        h('div', { class: 'exp', style: { font: '400 13px/1.4 var(--jost)' } }, legend)));
+  }
+
   // ---------- winners panel: override who wins, export award slides ----------
   function awardList() {
     var list = [];
@@ -344,15 +402,17 @@
     stage.appendChild(s.t === 'intro' ? intro() : s.t === 'reveal' ? reveal(s) : s.t === 'award' ? awardSlide(s) : s.t === 'recap' ? recap() : podium());
     if (panel) stage.appendChild(reviewPanel());
     if (wpanel) stage.appendChild(winnersPanel());
+    if (lpanel) stage.appendChild(leaderboardPanel());
   }
   document.addEventListener('keydown', function (e) {
     if (!D || e.target.tagName === 'INPUT') return;
-    if (e.key === 'Escape' && (panel || wpanel)) { panel = false; wpanel = false; editing = null; render(); }
-    else if (panel || wpanel) return;
+    if (e.key === 'Escape' && (panel || wpanel || lpanel)) { panel = false; wpanel = false; lpanel = false; editing = null; render(); }
+    else if (panel || wpanel || lpanel) return;
     else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     else if (e.key === 'r') { panel = true; render(); }
     else if (e.key === 'w') { wpanel = true; render(); }
+    else if (e.key === 'l') { lpanel = true; render(); }
   });
 
   // ---------- boot ----------
