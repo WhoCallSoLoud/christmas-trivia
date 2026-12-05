@@ -215,6 +215,7 @@
       if (a.status !== b.status) return a.status === 'review' ? -1 : 1;
       return D.items.indexOf(D.itemById[a.id]) - D.items.indexOf(D.itemById[b.id]);
     });
+    list = list.filter(function (e) { return D.itemById[e.id]; });
     var rows = list.map(function (e) {
       var it = D.itemById[e.id], key = e.player + '\u0000' + e.id, b = !!busy[key];
       var q = null; D.key.rounds.forEach(function (r) { r.questions.forEach(function (x) { if (x.id === it.qid) q = x; }); });
@@ -237,9 +238,9 @@
     busy[e.player + '\u0000' + e.id] = 1; render();
     UI.api({ action: 'review', passcode: pass, player: e.player, id: e.id, decision: decision }).then(function (r) {
       delete busy[e.player + '\u0000' + e.id];
-      if (r.ok) apply(r);
+      if (r.ok) apply(r); else alert('The sheet refused that decision (' + (r.error || 'unknown') + '). Make sure the newest Code.gs is deployed as a New version.');
       render();
-    }).catch(function () { delete busy[e.player + '\u0000' + e.id]; render(); });
+    }).catch(function () { delete busy[e.player + '\u0000' + e.id]; alert('Could not reach the sheet to save that decision. Check your connection and try again.'); render(); });
   }
 
   // ---------- navigation ----------
