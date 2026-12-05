@@ -276,6 +276,42 @@
     return shell(r.color, false, st.ri, kids);
   }
 
+  // ---------- save my answers (browser print > Save as PDF) ----------
+  function printAnswers() {
+    flush();
+    var old = document.getElementById('printsheet'); if (old) old.remove();
+    function plain(t) { return String(t || '').replace(/\*/g, ''); }
+    function line(label, val) { return h('div', { class: 'pl' }, h('span', { class: 'pk' }, label), h('span', { class: val ? 'pv' : 'pv none' }, val || 'no answer')); }
+    var sheet = h('div', { id: 'printsheet' },
+      h('h1', null, 'Christmas Trivia: my answers'),
+      h('p', { class: 'psub' }, S.name + ' · ' + fmtDate() + ' · Your answers only. Scores and the answer key are revealed at the ceremony.'));
+    S.data.rounds.forEach(function (r) {
+      var sec = h('section', { class: 'psec' }, h('h2', null, (r.number == null ? '' : r.number + '. ') + r.name));
+      r.questions.forEach(function (q, i) {
+        var box = h('div', { class: 'pq' });
+        if (q.type === 'tune') {
+          box.appendChild(h('div', { class: 'pp' }, 'Clip ' + (i + 1)));
+          box.appendChild(line('Song title', S.answers[q.id + '.title']));
+          box.appendChild(line('Artist', S.answers[q.id + '.artist']));
+          box.appendChild(line('Composer', S.answers[q.id + '.composer']));
+        } else {
+          box.appendChild(h('div', { class: 'pp' }, (i + 1) + '. ' + (q.type === 'emoji' ? plain(q.prompt) + ' ' + q.emoji : plain(q.prompt))));
+          if (q.type === 'choice') { var L = S.answers[q.id], idx = 'ABCD'.indexOf(L); box.appendChild(line('Answer', L && idx >= 0 ? L + ': ' + q.options[idx] : '')); }
+          else if (q.parts) q.parts.forEach(function (pt, k) { box.appendChild(line(pt.label, S.answers[q.id + '.' + (k + 1)])); });
+          else box.appendChild(line('Answer', S.answers[q.id]));
+          if (q.bonus) box.appendChild(line('Bonus: ' + plain(q.bonus.prompt), S.answers[q.id + '.b']));
+        }
+        sec.appendChild(box);
+      });
+      sheet.appendChild(sec);
+    });
+    document.body.appendChild(sheet);
+    document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); sheet.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(function () { window.print(); }, 50);
+  }
+
   function doneView() {
     stopAudio();
     var kids = [
@@ -288,7 +324,8 @@
         return roundRow(r, i, { click: function () { goRound(i); }, count: true });
       })),
       h('div', { class: 'savestate', id: 'savestate', 'aria-live': 'polite' }),
-      h('div', { class: 'navrow' }, h('button', { class: 'btn', type: 'button', onclick: back }, 'Back')),
+      h('div', { class: 'navrow' }, h('button', { class: 'btn', type: 'button', onclick: back }, 'Back'), h('button', { class: 'btn primary', type: 'button', onclick: printAnswers }, 'Save my answers (PDF)')),
+      h('p', { class: 'hint', style: { textAlign: 'center' } }, 'Choose “Save as PDF” as the printer. This has only your answers, no scores.'),
     ];
     return shell('#390C1E', true, 0, kids);
   }
@@ -322,7 +359,7 @@
   }
 
   // ---------- boot ----------
-  Promise.all([fetch('questions.public.json?v=3').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
+  Promise.all([fetch('questions.public.json?v=9').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
     S.data = res[0];
     S.data.rounds.forEach(function (r, ri) { r.questions.forEach(function (q, i) { S.steps.push({ r: r, ri: ri, q: q, n: i + 1, of: r.questions.length }); }); });
     if (res[1].ok) { S.cfg = res[1]; S.skew = new Date(res[1].serverTime).getTime() - Date.now(); }

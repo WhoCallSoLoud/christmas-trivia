@@ -198,3 +198,32 @@ body.host{background:#1b0610;overflow:hidden;height:100vh}
 .login .eyebrow{color:var(--ochre)}
 .stage>div{height:100%}
 .stage>div.overlay,.stage>div.login{height:auto}
+
+/* ---------- print: player answers (PDF) and host award slides (PDF) ---------- */
+#printsheet,#printroot{display:none}
+@media print{
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  body.printing>*:not(#printsheet):not(#printroot){display:none!important}
+  body.printing{background:#fff!important;overflow:visible!important;height:auto!important}
+  /* player answers */
+  body.printing #printsheet{display:block;font:14px/1.45 'Libre Caslon Text',Georgia,serif;color:#390C1E;padding:0}
+  #printsheet h1{font:700 26px 'Jost',sans-serif;margin:0 0 4px;color:#C41311}
+  #printsheet .psub{margin:0 0 18px;font-style:italic;color:#555}
+  #printsheet h2{font:600 15px 'Jost',sans-serif;letter-spacing:.12em;text-transform:uppercase;border-bottom:2px solid #390C1E;padding-bottom:3px;margin:18px 0 8px}
+  #printsheet .psec{break-inside:auto}
+  #printsheet .pq{break-inside:avoid;margin:0 0 9px}
+  #printsheet .pp{font-weight:700;margin-bottom:2px}
+  #printsheet .pl{display:flex;gap:10px;padding-left:14px}
+  #printsheet .pk{min-width:110px;color:#555;font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}
+  #printsheet .pv.none{color:#999;font-style:italic}
+  /* host award slides: one 1280x720 page each */
+  body.printing.host #printroot{display:block}
+  body.printing.host{background:none!important}
+  .printpage{position:relative;width:1280px;height:720px;overflow:hidden;break-after:page;page-break-after:always;font-family:var(--serif);color:var(--plum)}
+  .printpage>div{height:100%}
+  .printpage .hfoot{display:none}
+}
+
+.qitem.edit{grid-template-columns:1fr}
+.qitem.edit .acts{grid-row:auto;grid-column:1;flex-wrap:wrap}
+.qitem.edit .exp{grid-column:1}

@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var h = UI.h, stage = document.getElementById('stage');
-  var D = null, slides = [], si = 0, pStep = 0, panel = false, pass = '', busy = {};
+  var D = null, slides = [], si = 0, pStep = 0, panel = false, wpanel = false, editing = null, pass = '', busy = {};
   var audio = null;
 
   // ---------- stage scaling ----------
@@ -17,7 +17,7 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=6').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=9').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
@@ -71,6 +71,7 @@
     return h('div', { class: 'hfoot' },
       h('span', { class: 'hgroup' },
         h('button', { class: 'hbtn q', type: 'button', onclick: function () { panel = true; render(); } }, 'Review', q ? h('span', { class: 'badge' }, q) : null),
+        h('button', { class: 'hbtn', type: 'button', title: 'Change who wins an award (W)', onclick: function () { wpanel = true; render(); } }, 'Winners'),
         h('button', { class: 'hbtn', type: 'button', title: 'Reload scores from the sheet', onclick: refresh }, 'Refresh'),
         extra || null),
       h('span', { class: 'hgroup' },
@@ -238,6 +239,71 @@
         h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Accept gives full credit, Reject gives none. Emoji answers can also get half. You can also type a score in the Reviewed column of the sheet.'),
         h('div', { class: 'qlist' }, rows.length ? rows : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'Nothing to review.'))));
   }
+  // ---------- winners panel: override who wins, export award slides ----------
+  function awardList() {
+    var list = [];
+    D.key.rounds.forEach(function (r) {
+      if (!r.award) return;
+      var c = D.categories.filter(function (x) { return x.roundId === r.id; })[0];
+      list.push({ id: 'round:' + r.id, title: r.award.name, sub: r.name, winners: c ? c.winners : [], manual: !!(c && c.manual) });
+    });
+    D.overall.forEach(function (o) {
+      list.push({ id: 'overall:' + o.place, title: o.name, sub: 'Overall place ' + o.place, winners: o.winners.map(function (w) { return w.player; }), manual: !!o.manual });
+    });
+    return list;
+  }
+  function setOverride(award, winners) {
+    return UI.api({ action: 'override', passcode: pass, award: award, winners: winners }).then(function (r) {
+      if (r.ok) { apply(r); editing = null; } else alert('The sheet refused that change (' + (r.error || 'unknown') + '). Make sure the newest Code.gs is deployed as a New version.');
+      render();
+    }).catch(function () { alert('Could not reach the sheet to save that change.'); render(); });
+  }
+  function winnersPanel() {
+    var rows = awardList().map(function (a) {
+      var ed = editing && editing.award === a.id;
+      var head = h('div', { class: 'who' }, a.title, h('em', null, a.sub + (a.manual ? ' · set by host' : '')));
+      var cur = h('div', { class: 'ans' }, a.winners.length ? a.winners.join(' & ') : 'No winner');
+      if (!ed) return h('div', { class: 'qitem' }, head, cur,
+        h('div', { class: 'acts' }, h('button', { class: 'hbtn', type: 'button', onclick: function () { editing = { award: a.id, sel: a.winners.slice() }; render(); } }, 'Change winners'),
+          a.manual ? h('button', { class: 'hbtn', type: 'button', onclick: function () { setOverride(a.id, null); } }, 'Back to automatic') : null));
+      var chips = D.players.map(function (n) {
+        var on = editing.sel.indexOf(n) >= 0;
+        return h('button', { class: 'hbtn' + (on ? ' primary' : ''), type: 'button', 'aria-pressed': on ? 'true' : 'false', onclick: function () {
+          var i = editing.sel.indexOf(n); if (i >= 0) editing.sel.splice(i, 1); else editing.sel.push(n); render();
+        } }, n);
+      });
+      return h('div', { class: 'qitem edit' }, head,
+        h('div', { class: 'exp' }, 'Tap names to choose the winner(s). Everyone chosen gets the full prize points.'),
+        h('div', { class: 'acts', style: { flexWrap: 'wrap' } }, chips.length ? chips : h('span', { class: 'exp' }, 'No players yet.')),
+        h('div', { class: 'acts' }, h('button', { class: 'hbtn primary', type: 'button', onclick: function () { setOverride(a.id, editing.sel); } }, 'Save winners'),
+          h('button', { class: 'hbtn', type: 'button', onclick: function () { editing = null; render(); } }, 'Cancel')));
+    });
+    return h('div', { class: 'overlay', onclick: function (ev) { if (ev.target.classList.contains('overlay')) { wpanel = false; editing = null; render(); } } },
+      h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Winners' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' } }, h('h3', null, 'Winners'),
+          h('span', { class: 'hgroup' },
+            h('button', { class: 'hbtn primary', type: 'button', onclick: exportAwards }, 'Export awards (PDF)'),
+            h('button', { class: 'hbtn', type: 'button', onclick: function () { wpanel = false; editing = null; render(); } }, 'Close'))),
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Winners are worked out automatically from the scores. Change them here and the award slides, recap, podium and Scores tab all follow. “Back to automatic” undoes a change. Export opens your print dialog: choose “Save as PDF”.'),
+        h('div', { class: 'qlist' }, rows)));
+  }
+  function exportAwards() {
+    var root = document.getElementById('printroot');
+    if (root) root.remove();
+    root = h('div', { id: 'printroot' });
+    var savedStep = pStep, pages = [];
+    D.key.rounds.forEach(function (r, ri) { if (r.award) pages.push(awardSlide({ t: 'award', ri: ri, r: r })); });
+    pages.push(recap());
+    pStep = podiumSteps().length; pages.push(podium()); pStep = savedStep;
+    pages.forEach(function (pg) { root.appendChild(h('div', { class: 'printpage' }, pg)); });
+    document.body.appendChild(root);
+    var st = h('style', { id: 'pagesize' }); st.textContent = '@page{size:1280px 720px;margin:0}'; document.head.appendChild(st);
+    document.body.classList.add('printing');
+    var done = function () { document.body.classList.remove('printing'); root.remove(); st.remove(); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(function () { window.print(); }, 100);
+  }
+
   function decide(e, decision) {
     busy[e.player + '\u0000' + e.id] = 1; render();
     UI.api({ action: 'review', passcode: pass, player: e.player, id: e.id, decision: decision }).then(function (r) {
@@ -273,14 +339,16 @@
     var s = slides[si];
     stage.appendChild(s.t === 'intro' ? intro() : s.t === 'reveal' ? reveal(s) : s.t === 'award' ? awardSlide(s) : s.t === 'recap' ? recap() : podium());
     if (panel) stage.appendChild(reviewPanel());
+    if (wpanel) stage.appendChild(winnersPanel());
   }
   document.addEventListener('keydown', function (e) {
     if (!D || e.target.tagName === 'INPUT') return;
-    if (e.key === 'Escape' && panel) { panel = false; render(); }
-    else if (panel) return;
+    if (e.key === 'Escape' && (panel || wpanel)) { panel = false; wpanel = false; editing = null; render(); }
+    else if (panel || wpanel) return;
     else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
     else if (e.key === 'r') { panel = true; render(); }
+    else if (e.key === 'w') { wpanel = true; render(); }
   });
 
   // ---------- boot ----------
