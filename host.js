@@ -17,7 +17,7 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=7').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=6').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
@@ -190,7 +190,7 @@
     return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
       h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } }, h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'One winner per round'), h('h1', null, 'Category Awards')),
       h('div', { class: 'cgrid' }, cells),
-      h('div', { class: 'award-pts', style: { textAlign: 'center' } }, '+' + D.key.categoryPoints + ' points for each category winner'), footer()))));
+      h('div', { class: 'award-pts', style: { textAlign: 'center' } }, '+' + D.key.categoryPoints + ' points for each round winner · one award per player'), footer()))));
   }
 
   function podiumSteps() { return [3, 2, 1].filter(function (p) { return D.overall[p - 1].winners.length; }); }
