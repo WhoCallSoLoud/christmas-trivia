@@ -1,0 +1,285 @@
+// Host screens: answer reveal, category awards, overall podium, review queue.
+// Shown on a 1280x720 stage that is scaled to fit the window (screen-share friendly).
+(function () {
+  'use strict';
+  var h = UI.h, stage = document.getElementById('stage');
+  var D = null, slides = [], si = 0, pStep = 0, panel = false, pass = '', busy = {};
+  var audio = null;
+
+  // ---------- stage scaling ----------
+  function fit() {
+    var k = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = 'translate(-50%,-50%) scale(' + k + ')';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  // ---------- data ----------
+  function load(p) {
+    return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
+      if (!r.ok) throw r;
+      return r;
+    });
+  }
+  function apply(data) {
+    D = data;
+    D.itemById = {}; D.items.forEach(function (it) { D.itemById[it.id] = it; });
+    D.byItem = {}; D.answers.forEach(function (a) { (D.byItem[a.i] = D.byItem[a.i] || []).push(a); });
+    slides = [{ t: 'intro' }];
+    D.key.rounds.forEach(function (r, ri) {
+      r.questions.forEach(function (q, i) { slides.push({ t: 'reveal', ri: ri, r: r, q: q, i: i }); });
+      if (r.award) slides.push({ t: 'award', ri: ri, r: r });
+    });
+    slides.push({ t: 'recap' }, { t: 'podium' });
+    if (si >= slides.length) si = slides.length - 1;
+  }
+
+  // ---------- login ----------
+  function login(msg) {
+    stage.textContent = '';
+    var inp = h('input', { class: 'txt', type: 'password', autocomplete: 'current-password', placeholder: 'Host passcode', 'aria-label': 'Host passcode' });
+    var out = h('p', { class: 'err', style: { display: msg ? 'block' : 'none' } }, msg || '');
+    stage.appendChild(h('div', { class: 'login' }, h('form', { onsubmit: function (e) {
+      e.preventDefault();
+      out.style.display = 'none';
+      load(inp.value).then(function (d) { pass = inp.value; try { sessionStorage.setItem('trivia.host', pass); } catch (x) {} apply(d); render(); })
+        .catch(function (r) {
+          if (r instanceof Error) console.error(r);
+          out.style.display = 'block';
+          out.textContent = r && r.error === 'no_passcode_set' ? 'No host passcode is set in the sheet’s Config tab.' : r && r.error === 'bad_passcode' ? 'That passcode is not right.' : 'Could not reach the sheet. Try again.';
+        });
+    } }, h('div', { class: 'eyebrow' }, 'Host only'), h('h1', null, 'Awards ceremony'), inp, out, h('button', { class: 'hbtn primary', type: 'submit', style: { justifyContent: 'center' } }, 'Enter'))));
+    inp.focus();
+  }
+
+  // ---------- helpers ----------
+  function pillFor(r, big) { return h('span', { class: 'hpill', style: { '--rc': r.color, '--fg': r.fg } }, h('span', { class: 'n' }, r.number == null ? '+' : r.number), r.name); }
+  function names(list) { return list.map(function (a) { return a.p; }).sort(function (a, b) { return a.localeCompare(b); }).join(' · '); }
+  function answeredBy(ids) {
+    var seen = {};
+    ids.forEach(function (id) { (D.byItem[id] || []).forEach(function (a) { if (a.a) seen[a.p] = 1; }); });
+    return Object.keys(seen).length;
+  }
+  function stopAudio() { if (audio) { audio.pause(); audio = null; } }
+
+  function footer(extra) {
+    var q = D.queue.length;
+    var atEnd = si === slides.length - 1 && (slides[si].t !== 'podium' || pStep >= podiumSteps().length);
+    return h('div', { class: 'hfoot' },
+      h('span', { class: 'hgroup' },
+        h('button', { class: 'hbtn q', type: 'button', onclick: function () { panel = true; render(); } }, 'Review', q ? h('span', { class: 'badge' }, q) : null),
+        h('button', { class: 'hbtn', type: 'button', title: 'Reload scores from the sheet', onclick: refresh }, 'Refresh'),
+        extra || null),
+      h('span', { class: 'hgroup' },
+        h('span', null, (si + 1) + ' / ' + slides.length),
+        h('button', { class: 'hbtn', type: 'button', onclick: prev, disabled: si === 0 && pStep === 0 }, 'Previous'),
+        h('button', { class: 'hbtn primary', type: 'button', onclick: next, disabled: atEnd }, nextLabel())));
+  }
+  function nextLabel() {
+    var s = slides[si];
+    if (s.t === 'podium') { var st = podiumSteps(); return pStep < st.length ? 'Reveal ' + ordinal(st[pStep]) : 'Done'; }
+    if (s.t === 'intro') return 'Start';
+    if (s.t === 'award') return 'Next round';
+    var n = slides[si + 1];
+    return n && n.t === 'award' ? 'Round winner' : n && n.t === 'recap' ? 'Category recap' : n && n.t === 'podium' ? 'Overall awards' : 'Next question';
+  }
+  function ordinal(n) { return n === 1 ? '1st' : n === 2 ? '2nd' : '3rd'; }
+
+  // ---------- slides ----------
+  function intro() {
+    var counts = D.players.length;
+    return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
+      h('div', { class: 'centered' },
+        h('div', { class: 'eyebrow' }, 'Virtual Christmas Game Night'),
+        h('h1', { style: { fontSize: '96px', lineHeight: '.95' } }, 'Christmas', h('br'), 'Trivia'),
+        h('div', { class: 'award-pts' }, 'Answer reveal and awards ceremony' + (D.gameDate ? ' · ' + D.gameDate : '')),
+        h('div', { class: 'hmeta', style: { opacity: .8 } }, UI.plural(counts, 'player') + ' played')),
+      footer()))));
+  }
+
+  function reveal(s) {
+    var r = s.r, q = s.q, items = D.items.filter(function (x) { return x.qid === q.id; });
+    var mains = items.filter(function (x) { return x.kind !== 'bonus'; }), bonus = items.filter(function (x) { return x.kind === 'bonus'; })[0];
+    var m = answeredBy(mains.map(function (x) { return x.id; }));
+    var wordUp = q.type === 'tune' ? 'Clip' : 'Question';
+    var head = h('div', { class: 'htop' }, pillFor(r), h('span', { class: 'hmeta' }, wordUp + ' ' + (s.i + 1) + ' of ' + r.questions.length + ' · ' + UI.plural(m, 'player') + ' answered'));
+    var body, prompt;
+
+    if (q.type === 'choice') {
+      var main = mains[0], rows = D.byItem[main.id] || [];
+      var got = rows.filter(function (a) { return a.s >= main.points; });
+      prompt = h('h1', { class: 'hq' }, UI.rich(q.prompt));
+      var bars = h('div', { class: 'hleft' }, q.options.map(function (text, i) {
+        var L = 'ABCD'[i], n = rows.filter(function (a) { return (a.a || '').toUpperCase() === L; }).length, ok = L === q.answer;
+        var p = m ? Math.round(n / m * 100) : 0, long = text.length > 40;
+        function label(color) { return h('div', { class: 'tx' + (long ? ' long' : ''), style: { color: color } }, h('span', null, text), h('b', null, UI.plural(n, 'player'))); }
+        var layers = [h('div', { class: 'fill', style: { width: p + '%', background: ok ? '#2F4A3A' : r.color } }), label('#390C1E')];
+        if (ok && p > 0) { // same label again in cream, clipped to the green part of the bar
+          var cream = label('#F5EBD7');
+          Object.assign(cream.style, { position: 'absolute', left: '0', top: '0', bottom: '0', right: 'auto', width: (10000 / p) + '%' });
+          layers.push(h('div', { class: 'fill', style: { width: p + '%', overflow: 'hidden' } }, cream));
+        }
+        return h('div', { class: 'brow' },
+          h('span', { class: 'bl', style: { background: ok ? '#2F4A3A' : r.color, color: ok ? '#F5EBD7' : '#390C1E' } }, L),
+          h('div', { class: 'bt' }, layers));
+      }));
+      var right = [h('div', { class: 'acard' },
+        h('span', { class: 'k' }, 'The answer'),
+        h('span', { class: 'v' }, q.answer + (q.options[q.answer.charCodeAt(0) - 65].length > 16 ? '' : ' · ' + q.options[q.answer.charCodeAt(0) - 65])),
+        q.options[q.answer.charCodeAt(0) - 65].length > 16 ? h('span', { class: 's', style: { fontSize: '22px', lineHeight: 1.3 } }, q.options[q.answer.charCodeAt(0) - 65]) : null,
+        h('span', { class: 's' }, got.length + ' of ' + m + ' got it.' + (bonus ? ' Bonus: ' + bonus.shown + '.' : '')),
+        q.note ? h('span', { class: 's', style: { fontStyle: 'italic' } }, q.note) : null)];
+      if (bonus) {
+        var bg = (D.byItem[bonus.id] || []).filter(function (a) { return a.s > 0; });
+        right.push(h('div', { class: 'bcard' }, h('span', { class: 'k' }, 'Got the bonus too'), h('span', { class: 'v' }, bg.length ? names(bg) : 'Nobody this time')));
+      }
+      body = h('div', { class: 'hbody' }, bars, h('div', { class: 'hright' }, right));
+    } else {
+      if (q.type === 'tune') {
+        prompt = h('div', { style: { display: 'flex', alignItems: 'center', gap: '24px' } },
+          h('h1', { class: 'hq', style: { fontSize: '40px', fontFamily: 'var(--jost)', fontWeight: 600, textTransform: 'uppercase' } }, 'Name that tune'),
+          h('button', { class: 'hbtn', type: 'button', onclick: function () { stopAudio(); audio = new Audio(q.clip); audio.play(); } }, '▶ Play clip'));
+      } else if (q.type === 'emoji') prompt = h('div', { class: 'emojibig', role: 'img' }, q.emoji);
+      else prompt = h('h1', { class: 'hq' }, UI.rich(q.prompt));
+      var cols = mains.concat(bonus ? [bonus] : []).map(function (it) {
+        var rows = (D.byItem[it.id] || []).filter(function (a) { return a.a; });
+        var full = rows.filter(function (a) { return a.s >= it.points; }), part = rows.filter(function (a) { return a.s > 0 && a.s < it.points; });
+        var pts = it.kind === 'main' && !q.bonus && !q.parts && q.type !== 'tune' ? '' : ' · ' + UI.half(it.points) + (it.points === 1 ? ' point' : ' point');
+        return h('div', null,
+          h('div', { class: 'acard' },
+            h('span', { class: 'k' }, (it.kind === 'bonus' ? 'Bonus' : q.type === 'tune' || q.parts ? it.label : 'The answer') + pts),
+            h('span', { class: 'v' + (it.shown.length > 20 ? ' sm' : '') }, it.shown),
+            h('span', { class: 's' }, full.length + ' of ' + rows.length + ' got it' + (part.length ? ', ' + part.length + ' for half' : '') + '.')),
+          h('div', { class: 'bcard' }, h('span', { class: 'k' }, it.kind === 'bonus' ? 'Got the bonus' : 'Accepted'),
+            h('span', { class: 'names' + (full.length ? '' : ' none') }, full.length ? names(full) : 'Nobody this time'),
+            part.length ? h('span', { class: 'names' }, h('b', { style: { font: '600 13px var(--jost)', letterSpacing: '.14em', textTransform: 'uppercase', color: 'var(--red)' } }, 'Half credit: '), names(part)) : null));
+      });
+      body = h('div', { class: 'cards' }, cols);
+      if (q.note) body = [body, h('div', { class: 'hmeta', style: { textTransform: 'none', letterSpacing: '.02em', fontStyle: 'italic', fontFamily: 'var(--serif)', fontSize: '18px' } }, q.note)];
+    }
+    var el = h('div', { style: { '--rc': r.color } }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' }, head, prompt, body, footer()))));
+    return el;
+  }
+
+  function awardSlide(s) {
+    var c = D.categories.filter(function (x) { return x.roundId === s.r.id; })[0];
+    var win = c && c.winners.length;
+    return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
+      h('div', { class: 'centered' },
+        h('span', { class: 'hpill', style: { '--rc': s.r.color, '--fg': s.r.fg } }, h('span', { class: 'n' }, s.r.number), s.r.name),
+        h('div', { class: 'eyebrow', style: { fontSize: '16px' } }, 'Category award'),
+        h('div', { class: 'award-name' }, s.r.award.name),
+        win ? h('div', { class: 'award-win' }, c.winners.join(' & ')) : h('div', { class: 'award-win', style: { opacity: .7 } }, 'No one scored in this round'),
+        win ? h('div', { class: 'award-pts' }, '+' + c.points + ' points' + (c.winners.length > 1 ? ' each' : '') + ' · ' + UI.half(c.score) + ' of ' + UI.half(roundMax(s.ri)) + ' round points') : null),
+      footer()))));
+  }
+  function roundMax(ri) { return D.items.filter(function (x) { return x.round === ri; }).reduce(function (a, x) { return a + x.points; }, 0); }
+
+  function recap() {
+    var cells = D.key.rounds.filter(function (r) { return r.award; }).map(function (r) {
+      var c = D.categories.filter(function (x) { return x.roundId === r.id; })[0];
+      return h('div', { class: 'ccard', style: { '--rc': r.color, '--fg': r.fg } },
+        h('span', { class: 'pill-s' }, h('i', null, r.number), r.name),
+        h('span', { class: 'an' }, r.award.name),
+        h('span', { class: 'wn' }, c && c.winners.length ? c.winners.join(' & ') : 'No winner'),
+        h('span', { class: 'pt' }, c && c.winners.length ? '+' + c.points + ' points' + (c.winners.length > 1 ? ' each' : '') : ' '));
+    });
+    cells.push(h('div', { class: 'cdash' }, h('b', null, '+' + D.key.categoryPoints), h('span', { style: { font: '400 18px/1.35 var(--serif)' } }, 'points for each category winner')));
+    return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi' },
+      h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } }, h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'One winner per round'), h('h1', null, 'Category Awards')),
+      h('div', { class: 'cgrid' }, cells), footer()))));
+  }
+
+  function podiumSteps() { return [3, 2, 1].filter(function (p) { return D.overall[p - 1].winners.length; }); }
+  function podium() {
+    var steps = podiumSteps(), shown = steps.slice(0, pStep);
+    var heights = { 1: 240, 2: 170, 3: 120 }, colors = { 1: '#D88A3B', 2: '#849585', 3: '#E5B1AE' };
+    function col(place) {
+      var o = D.overall[place - 1], vis = shown.indexOf(place) >= 0 || !o.winners.length;
+      var pts = o.winners.length ? o.winners[0].total : 0;
+      return h('div', { class: 'pcol' + (place === 1 ? ' first' : '') + (vis && o.winners.length ? '' : ' hidden') },
+        h('span', { class: 'lbl' }, o.name),
+        h('span', { class: 'nm' }, o.winners.length ? o.winners.map(function (w) { return w.player; }).join(' & ') : '—'),
+        h('span', { class: 'pp' }, o.winners.length ? UI.half(pts) + ' trivia points · +' + o.points + (o.winners.length > 1 ? ' each' : '') + ' prize points' : 'No one in this place'),
+        h('div', { class: 'blk', style: { height: heights[place] + 'px', background: colors[place], fontSize: place === 1 ? '64px' : '48px' } }, place));
+    }
+    var none = !steps.length;
+    return h('div', { class: 'dark' }, h('div', { class: 'hf' }, h('div', { class: 'hb' }, h('div', { class: 'hi', style: { gap: '20px' } },
+      h('div', { style: { textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '8px' } }, h('span', { class: 'eyebrow', style: { fontSize: '16px' } }, 'And the overall winners are'), h('h1', null, 'The Christmas Trivia Awards')),
+      none ? h('div', { class: 'centered' }, h('div', { class: 'award-win', style: { opacity: .7 } }, 'No scores yet')) : h('div', { class: 'podium' }, [col(2), col(1), col(3)]),
+      footer(h('span', { style: { opacity: .8 } }, 'Overall prizes: ' + D.overall.map(function (o) { return o.points; }).join(' · ') + ' points'))))));
+  }
+
+  // ---------- review queue ----------
+  function reviewPanel() {
+    var list = D.queue.slice().sort(function (a, b) {
+      if (a.status !== b.status) return a.status === 'review' ? -1 : 1;
+      return D.items.indexOf(D.itemById[a.id]) - D.items.indexOf(D.itemById[b.id]);
+    });
+    var rows = list.map(function (e) {
+      var it = D.itemById[e.id], key = e.player + '\u0000' + e.id, b = !!busy[key];
+      var q = null; D.key.rounds.forEach(function (r) { r.questions.forEach(function (x) { if (x.id === it.qid) q = x; }); });
+      function act(dec, label, cls) { return h('button', { class: 'hbtn' + (cls ? ' ' + cls : ''), type: 'button', disabled: b, onclick: function () { decide(e, dec); } }, label); }
+      return h('div', { class: 'qitem' },
+        h('div', { class: 'who' }, e.player, h('em', null, e.status === 'fuzzy' ? 'Close match, auto-accepted' : 'Needs review')),
+        h('div', { class: 'ans' }, '“' + e.answer + '”'),
+        h('div', { class: 'exp' }, D.key.rounds[it.round].name + ' · ' + (q.type === 'tune' ? 'Clip ' : 'Q') + (D.key.rounds[it.round].questions.indexOf(q) + 1) + ' · ' + (q.type === 'emoji' ? q.emoji : q.type === 'tune' ? 'name that tune' : q.prompt.replace(/\*/g, '').slice(0, 80))),
+        h('div', { class: 'exp' }, it.label + ': expected ' + it.shown + ' · worth ' + UI.half(it.points)),
+        h('div', { class: 'acts' }, act('accept', 'Accept', 'primary'), it.kind === 'emoji' ? act('half', 'Half') : null, act('reject', 'Reject')));
+    });
+    return h('div', { class: 'overlay', onclick: function (ev) { if (ev.target.classList.contains('overlay')) { panel = false; render(); } } },
+      h('div', { class: 'panel', role: 'dialog', 'aria-label': 'Review queue' },
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('h3', null, 'Review queue · ' + list.length),
+          h('button', { class: 'hbtn', type: 'button', onclick: function () { panel = false; render(); } }, 'Close')),
+        h('div', { class: 'exp', style: { font: '400 15px/1.4 var(--serif)' } }, 'Accept gives full credit, Reject gives none. Emoji answers can also get half. You can also type a score in the Reviewed column of the sheet.'),
+        h('div', { class: 'qlist' }, rows.length ? rows : h('p', { style: { font: 'italic 400 20px var(--serif)' } }, 'Nothing to review.'))));
+  }
+  function decide(e, decision) {
+    busy[e.player + '\u0000' + e.id] = 1; render();
+    UI.api({ action: 'review', passcode: pass, player: e.player, id: e.id, decision: decision }).then(function (r) {
+      delete busy[e.player + '\u0000' + e.id];
+      if (r.ok) apply(r);
+      render();
+    }).catch(function () { delete busy[e.player + '\u0000' + e.id]; render(); });
+  }
+
+  // ---------- navigation ----------
+  function next() {
+    var s = slides[si];
+    if (s.t === 'podium') { if (pStep < podiumSteps().length) { pStep++; return render(); } return; }
+    if (si < slides.length - 1) { si++; pStep = 0; arrive(); render(); }
+  }
+  function prev() {
+    var s = slides[si];
+    if (s.t === 'podium' && pStep > 0) { pStep--; return render(); }
+    if (si > 0) { si--; pStep = 0; render(); }
+  }
+  var lastFresh = Date.now();
+  function arrive() { // pull the latest sheet scores before showing awards
+    var t = slides[si].t;
+    if ((t === 'award' || t === 'recap' || t === 'podium') && Date.now() - lastFresh > 15000) refresh(true);
+  }
+  function refresh(quiet) {
+    return load(pass).then(function (d) { lastFresh = Date.now(); apply(d); render(); }).catch(function () { if (!quiet) alert('Could not refresh from the sheet.'); });
+  }
+
+  function render() {
+    stopAudio();
+    stage.textContent = '';
+    var s = slides[si];
+    stage.appendChild(s.t === 'intro' ? intro() : s.t === 'reveal' ? reveal(s) : s.t === 'award' ? awardSlide(s) : s.t === 'recap' ? recap() : podium());
+    if (panel) stage.appendChild(reviewPanel());
+  }
+  document.addEventListener('keydown', function (e) {
+    if (!D || e.target.tagName === 'INPUT') return;
+    if (e.key === 'Escape' && panel) { panel = false; render(); }
+    else if (panel) return;
+    else if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter' && e.target.tagName !== 'BUTTON') { e.preventDefault(); next(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); prev(); }
+    else if (e.key === 'r') { panel = true; render(); }
+  });
+
+  // ---------- boot ----------
+  var saved = null; try { saved = sessionStorage.getItem('trivia.host'); } catch (e) {}
+  if (saved) load(saved).then(function (d) { pass = saved; apply(d); render(); }).catch(function () { login(); });
+  else login();
+})();
