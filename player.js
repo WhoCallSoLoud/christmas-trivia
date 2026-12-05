@@ -48,6 +48,7 @@
     if (!S.cfg.deadline) return 'the deadline';
     return new Date(S.cfg.deadline).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
   }
+  var ANNOUNCE = 'Sunday, December 6';
   function fmtDate() { return S.cfg.gameDate || 'the night of the party'; }
   function firstUnanswered() {
     for (var i = 0; i < S.steps.length; i++) if (!answered(S.steps[i].q)) return i;
@@ -128,7 +129,7 @@
 
   function welcome() {
     var isLocked = locked();
-    var nameIn = h('input', { class: 'txt', id: 'name', type: 'text', maxlength: '40', autocomplete: 'nickname', placeholder: 'As it will appear on the scoreboard', value: S.name || '' });
+    var nameIn = h('input', { class: 'txt', id: 'name', type: 'text', maxlength: '40', autocomplete: 'nickname', placeholder: 'Your name', value: S.name || '' });
     nameIn.value = S.name || '';
     var returning = !!(S.name && S.token);
     var go = h('button', { class: 'btn primary big', type: 'button', style: { marginTop: 'auto' }, onclick: begin }, S.busy ? 'One moment…' : (returning ? 'Continue' : 'Begin'));
@@ -161,8 +162,9 @@
       h('div', { class: 'eyebrow' }, 'Virtual Christmas Game Night'),
       h('h1', { class: 'title' }, 'Christmas', h('br'), 'Trivia'),
       h('p', { class: 'lead' }, isLocked
-        ? 'The answer form has closed. We reveal every answer together at the awards ceremony on ' + fmtDate() + '.'
-        : 'Answer at your own pace, any time before ' + fmtDeadline() + '. We reveal every answer together at the awards ceremony on ' + fmtDate() + '.'),
+        ? 'The answer form has closed. Answers and winners will be announced ' + ANNOUNCE + '.'
+        : 'Answer at your own pace, any time before ' + fmtDeadline() + '. Answers and winners will be announced ' + ANNOUNCE + '.'),
+      h('p', { class: 'honor' }, h('b', null, 'Play fair: '), 'no Googling, no asking Alexa or a chatbot, and no phoning a friend. Anyone caught getting outside help gets coal in their stocking, and Krampus will be paying a visit. 🎄'),
       h('label', { class: 'lab' }, 'Your name', nameIn),
       S.err ? h('p', { class: 'err', role: 'alert' }, S.err) : null,
       h('div', { class: 'rounds' }, S.data.rounds.map(function (r, i) { return roundRow(r, i); })),
@@ -284,7 +286,7 @@
     function line(label, val) { return h('div', { class: 'pl' }, h('span', { class: 'pk' }, label), h('span', { class: val ? 'pv' : 'pv none' }, val || 'no answer')); }
     var sheet = h('div', { id: 'printsheet' },
       h('h1', null, 'Christmas Trivia: my answers'),
-      h('p', { class: 'psub' }, S.name + ' · ' + fmtDate() + ' · Your answers only. Scores and the answer key are revealed at the ceremony.'));
+      h('p', { class: 'psub' }, S.name + ' · ' + fmtDate() + ' · Your answers only. Scores and the answer key are announced with the winners.'));
     S.data.rounds.forEach(function (r) {
       var sec = h('section', { class: 'psec' }, h('h2', null, (r.number == null ? '' : r.number + '. ') + r.name));
       r.questions.forEach(function (q, i) {
@@ -318,8 +320,8 @@
       h('div', { class: 'eyebrow' }, 'Virtual Christmas Game Night'),
       h('h1', { class: 'title' }, 'That’s all', h('br'), 'of it'),
       h('p', { class: 'lead' }, locked()
-        ? 'The form is closed. Thanks for playing! Answers, scores and awards are revealed together at the ceremony on ' + fmtDate() + '.'
-        : 'Your answers are saved. You can change any of them until ' + fmtDeadline() + '. Answers and scores stay secret until the ceremony on ' + fmtDate() + '.'),
+        ? 'The form is closed. Thanks for playing! Answers and winners will be announced ' + ANNOUNCE + '.'
+        : 'Your answers are saved. You can change any of them until ' + fmtDeadline() + '. Answers and winners will be announced ' + ANNOUNCE + '.'),
       h('div', { class: 'rounds' }, S.data.rounds.map(function (r, i) {
         return roundRow(r, i, { click: function () { goRound(i); }, count: true });
       })),
@@ -359,7 +361,7 @@
   }
 
   // ---------- boot ----------
-  Promise.all([fetch('questions.public.json?v=11').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
+  Promise.all([fetch('questions.public.json?v=12').then(function (r) { return r.json(); }), UI.api({ action: 'config' })]).then(function (res) {
     S.data = res[0];
     S.data.rounds.forEach(function (r, ri) { r.questions.forEach(function (q, i) { S.steps.push({ r: r, ri: ri, q: q, n: i + 1, of: r.questions.length }); }); });
     if (res[1].ok) { S.cfg = res[1]; S.skew = new Date(res[1].serverTime).getTime() - Date.now(); }

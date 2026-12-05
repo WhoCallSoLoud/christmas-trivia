@@ -17,7 +17,7 @@
   function load(p) {
     return UI.api({ action: 'hostData', passcode: p }).then(function (r) {
       if (!r.ok) throw r;
-      return fetch('questions.public.json?v=11').then(function (x) { return x.json(); }).then(function (pub) {
+      return fetch('questions.public.json?v=12').then(function (x) { return x.json(); }).then(function (pub) {
         var a = pub.rounds.map(function (x) { return x.id; }).join(), b = r.key.rounds.map(function (x) { return x.id; }).join();
         if (a !== b) alert('Your Google Sheet is running an OLD Code.gs (its rounds do not match this site), so review items will be tagged to the wrong rounds.\n\nIn Apps Script: paste the newest Code.gs, then Deploy > Manage deployments > Edit > Version: New version > Deploy.');
         return r;
@@ -243,7 +243,7 @@
       var rows = g.rows.map(function (e) {
         var key = e.player + '\u0000' + e.id, b = !!busy[key] || gb;
         function act(dec, label, cls) { return h('button', { class: 'hbtn' + (cls ? ' ' + cls : ''), type: 'button', disabled: b, onclick: function () { decide(e, dec); } }, label); }
-        return h('div', { class: 'rrow' },
+        return h('div', { class: 'revrow' },
           h('div', { class: 'rw' }, h('b', null, e.player), h('em', null, e.status === 'fuzzy' ? 'Close match, auto-accepted' : 'Needs review')),
           h('div', { class: 'ra' }, '“' + e.answer + '”'),
           h('div', { class: 'acts' }, act('accept', 'Accept', 'primary'), it.kind === 'emoji' ? act('half', 'Half') : null, act('reject', 'Reject')));
